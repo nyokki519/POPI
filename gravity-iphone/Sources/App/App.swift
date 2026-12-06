@@ -77,7 +77,7 @@ final class ReaderViewController:UIViewController {
         content.addArrangedSubview(card(main,color:UIColor.white.withAlphaComponent(0.97)))
 
         let diagnose=UIButton(type:.system)
-        var configuration=UIButton.Configuration.tinted()
+        var configuration=UIButton.Configuration.filled()
         configuration.title="読まれないときの確認"
         configuration.titleLineBreakMode = .byWordWrapping
         configuration.image=UIImage(systemName:"speaker.wave.2")
