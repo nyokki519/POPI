@@ -4,51 +4,125 @@ import CoreImage
 import AVFoundation
 
 /// Selected photos stay on-device and are never written to disk or logs.
-final class DiagnosticsViewController:UIViewController,PHPickerViewControllerDelegate {
+final class DiagnosticsViewController:UIViewController,PHPickerViewControllerDelegate,AVSpeechSynthesizerDelegate {
     private let status=UILabel()
+    private let audioStatus=UILabel()
     private let preview=UIImageView()
     private let body=UITextView()
     private let speech=AVSpeechSynthesizer()
     private let worker=DispatchQueue(label:"GravityReader.photo-check",qos:.userInitiated)
     private var generation=SessionGeneration()
-    private var text=""
+    private var activeUtterance:AVSpeechUtterance?
+    private lazy var readButton=button("認識した文字を試し読み",#selector(readBody))
     private var backgroundObserver:NSObjectProtocol?
     override func viewDidLoad() {
-        super.viewDidLoad();view.backgroundColor = .systemBackground
-        let stack=UIStackView();stack.axis = .vertical;stack.spacing=12
-        stack.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor,constant:18),stack.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor,constant:-18),stack.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor,constant:12),stack.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor,constant:-12)])
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        speech.delegate=self
+
+        let scroll=UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints=false
+        view.addSubview(scroll)
+        let stack=UIStackView()
+        stack.axis = .vertical
+        stack.spacing=10
+        stack.translatesAutoresizingMaskIntoConstraints=false
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:18),
+            stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-18),
+            stack.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:12),
+            stack.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-16),
+            stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-36)
+        ])
         backgroundObserver=NotificationCenter.default.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:.main) { [weak self] _ in
             guard let self=self else {return}
-            _ = self.generation.next();self.stopSpeech();self.preview.image=nil;self.body.text="";self.text=""
-            self.status.text="バックグラウンド移行時に確認画像を解放しました。再確認する場合は画像を選び直してください。"
+            _ = self.generation.next()
+            self.stopSpeech()
+            self.clearResult()
+            self.audioStatus.text=nil
+            self.audioStatus.isHidden=true
+            self.status.text="画像を解放しました。再確認する場合は画像を選び直してください。"
         }
-        let title=UILabel();title.text="読み取りの確認";title.font = .boldSystemFont(ofSize:22)
-        status.numberOfLines=0;status.font = .systemFont(ofSize:14)
-        status.text="ルームのスクリーンショットを選ぶと、配信と同じ処理で読取対象を確認します。画像は保存・送信しません。配信は停止してからお試しください。"
-        preview.contentMode = .scaleAspectFit;preview.heightAnchor.constraint(equalToConstant:180).isActive=true
-        body.isEditable=false;body.font = .systemFont(ofSize:16);body.backgroundColor = .secondarySystemBackground
+
+        let title=UILabel()
+        title.text="読み上げの確認"
+        title.numberOfLines=0
+        title.font = .preferredFont(forTextStyle:.title2)
+        title.adjustsFontForContentSizeCategory=true
+        title.accessibilityTraits.insert(.header)
+        let instructions=UILabel()
+        instructions.text="画面配信を停止してから、音声と文字認識を確認できます。"
+        for label in [instructions,status,audioStatus] {
+            label.numberOfLines=0
+            label.font = .preferredFont(forTextStyle:.body)
+            label.adjustsFontForContentSizeCategory=true
+        }
+        status.text="GRAVITYのルーム画像を選ぶと、配信と同じ認識処理を試せます。"
+        audioStatus.isHidden=true
+        preview.contentMode = .scaleAspectFit
+        let previewHeight=preview.heightAnchor.constraint(equalToConstant:180)
+        previewHeight.priority = .defaultHigh
+        previewHeight.isActive=true
+        body.isEditable=false
+        body.isScrollEnabled=false
+        body.font = .preferredFont(forTextStyle:.body)
+        body.adjustsFontForContentSizeCategory=true
+        body.backgroundColor = .secondarySystemBackground
         body.accessibilityLabel="認識した文字"
-        stack.addArrangedSubview(title);stack.addArrangedSubview(status)
-        stack.addArrangedSubview(button("スクリーンショットを選ぶ",#selector(selectPhoto)))
-        stack.addArrangedSubview(preview);stack.addArrangedSubview(body)
+
+        let closeButton=button("閉じる",#selector(close))
+        closeButton.setContentCompressionResistancePriority(.required,for:.horizontal)
+        let header=UIStackView(arrangedSubviews:[title,closeButton])
+        header.alignment = .center
+        header.spacing=8
+        stack.addArrangedSubview(header)
+        stack.addArrangedSubview(instructions)
         stack.addArrangedSubview(button("音声だけテスト",#selector(testAudio)))
-        stack.addArrangedSubview(button("認識した文字を試し読み",#selector(readBody)))
-        stack.addArrangedSubview(button("閉じる",#selector(close)))
+        stack.addArrangedSubview(audioStatus)
+        stack.addArrangedSubview(button("スクリーンショットを選ぶ",#selector(selectPhoto)))
+        stack.addArrangedSubview(status)
+        stack.addArrangedSubview(readButton)
+        stack.addArrangedSubview(preview)
+        stack.addArrangedSubview(body)
+        clearResult()
     }
+
     private func button(_ title:String,_ action:Selector)->UIButton {
-        let b=UIButton(type:.system);b.setTitle(title,for:.normal);b.titleLabel?.font = .boldSystemFont(ofSize:16)
-        b.addTarget(self,action:action,for:.touchUpInside);return b
+        let button=UIButton(type:.system)
+        var configuration=UIButton.Configuration.tinted()
+        configuration.title=title
+        configuration.titleLineBreakMode = .byWordWrapping
+        button.configuration=configuration
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
+        button.addTarget(self,action:action,for:.touchUpInside)
+        return button
     }
+
+    private func clearResult() {
+        preview.image=nil
+        preview.isHidden=true
+        body.text=""
+        body.isHidden=true
+        readButton.isEnabled=false
+    }
+
     @objc private func selectPhoto() {
-        stopSpeech();_ = generation.next()
+        stopSpeech()
+        audioStatus.isHidden=true
         var configuration=PHPickerConfiguration();configuration.filter = .images;configuration.selectionLimit=1
         let picker=PHPickerViewController(configuration:configuration);picker.delegate=self;present(picker,animated:true)
     }
     func picker(_ picker:PHPickerViewController,didFinishPicking results:[PHPickerResult]) {
         picker.dismiss(animated:true)
         guard let provider=results.first?.itemProvider,provider.canLoadObject(ofClass:UIImage.self) else {return}
-        let token=generation.next();status.text="画像を読み取り中…";text="";body.text="";preview.image=nil
+        let token=generation.next()
+        clearResult()
+        status.text="画像を読み取り中…"
         provider.loadObject(ofClass:UIImage.self) { [weak self] object,error in
             guard let image=object as? UIImage,error==nil else {
                 DispatchQueue.main.async { [weak self] in
@@ -81,14 +155,24 @@ final class DiagnosticsViewController:UIViewController,PHPickerViewControllerDel
                             context.cgContext.stroke(CGRect(x:row.x*size.width,y:row.y*size.height,width:row.width*size.width,height:row.height*size.height))
                         }
                     }
-                    let candidates=result.bubbles
+                    let candidates=result.candidates
                     let textRows=result.textRows
                     DispatchQueue.main.async { [weak self] in
                         guard let self=self,self.generation.isCurrent(token),self.viewIfLoaded?.window != nil else {return}
-                        self.preview.image=annotated;self.body.text=recognized;self.text=recognized
-                        if candidates==0 {self.status.text=textRows==0 ? "読取対象の吹き出しの面、または文字を確認できませんでした。":"文字は\(textRows)行認識しましたが、読取範囲内の文字がありませんでした。"}
-                        else if rows.isEmpty {self.status.text="読取対象は\(candidates)件検出しましたが、文字を認識できませんでした。"}
-                        else {self.status.text="画面の文字\(textRows)行／読取対象\(rows.count)件。緑枠が認識した文字です。試し読みで音声も確認できます。"}
+                        self.preview.image=annotated
+                        self.preview.isHidden=false
+                        self.body.text=recognized
+                        self.body.isHidden=recognized.isEmpty
+                        self.readButton.isEnabled = !recognized.isEmpty
+                        if candidates==0 {
+                            self.status.text="コメント候補が見つかりませんでした。吹き出しや発言者のアイコンも写った画像でお試しください。"
+                        } else if rows.isEmpty {
+                            self.status.text=textRows==0
+                                ? "コメント候補を検出しましたが、文字を認識できませんでした。"
+                                : "文字を\(textRows)行認識しましたが、読み上げ対象のコメントは見つかりませんでした。"
+                        } else {
+                            self.status.text="読み上げ対象は\(rows.count)件です。緑枠がコメントとして認識した範囲です。"
+                        }
                     }
                 } catch {
                     DispatchQueue.main.async { [weak self] in
@@ -101,24 +185,63 @@ final class DiagnosticsViewController:UIViewController,PHPickerViewControllerDel
     }
     @objc private func testAudio() {speak("読み上げの音声テストです。")}
     @objc private func readBody() {
-        guard !text.isEmpty else {status.text="先に画像を選び、認識結果を確認してください。";return}
+        guard let text=body.text,!text.isEmpty else {return}
         speak(String(text.prefix(1000)))
     }
+
     private func speak(_ value:String) {
+        stopSpeech()
         do {
-            speech.stopSpeaking(at:.immediate)
             try AVAudioSession.sharedInstance().setCategory(.playback,options:[.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
-            let utterance=AVSpeechUtterance(string:value);utterance.voice=AVSpeechSynthesisVoice(language:"ja-JP")
+            let utterance=AVSpeechUtterance(string:value)
+            utterance.voice=AVSpeechSynthesisVoice(language:"ja-JP")
+            activeUtterance=utterance
             speech.speak(utterance)
-            status.text="試し読みを開始しました。実際に音が聞こえるか確認してください。"
-        } catch {status.text="音声を開始できませんでした。ルームと画面配信を停止してから再試行してください。"}
+            audioStatus.text="音が聞こえるか確認してください。"
+        } catch {
+            audioStatus.text="音声を開始できませんでした。画面配信が止まっているか確認してください。"
+        }
+        audioStatus.isHidden=false
     }
-    private func stopSpeech() {speech.stopSpeaking(at:.immediate);try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)}
-    @objc private func close() {_ = generation.next();stopSpeech();dismiss(animated:true)}
+
+    private func stopSpeech() {
+        guard activeUtterance != nil else {return}
+        activeUtterance=nil
+        speech.stopSpeaking(at:.immediate)
+        try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+    }
+
+    func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,didFinish utterance:AVSpeechUtterance) {
+        finishSpeech(utterance)
+    }
+
+    func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,didCancel utterance:AVSpeechUtterance) {
+        finishSpeech(utterance)
+    }
+
+    private func finishSpeech(_ utterance:AVSpeechUtterance) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self=self,self.activeUtterance===utterance else {return}
+            self.activeUtterance=nil
+            try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+        }
+    }
+
+    @objc private func close() {
+        _ = generation.next()
+        stopSpeech()
+        dismiss(animated:true)
+    }
+
     deinit {if let observer=backgroundObserver {NotificationCenter.default.removeObserver(observer)}}
+
     override func viewDidDisappear(_ animated:Bool) {
         super.viewDidDisappear(animated)
-        if presentingViewController==nil {_ = generation.next();stopSpeech();preview.image=nil;body.text="";text=""}
+        if presentingViewController==nil {
+            _ = generation.next()
+            stopSpeech()
+            clearResult()
+        }
     }
 }

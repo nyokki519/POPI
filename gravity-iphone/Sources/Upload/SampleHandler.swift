@@ -11,9 +11,16 @@ final class SampleHandler:RPBroadcastSampleHandler {
     private var paused=true
     private var failures=0
     private var lastDiagnostic=0.0
+    private var checkedFrames=0
+    private var ocrRuns=0
+    private var processingTime=0.0
     private let speaker=PrivateSpeaker()
     override func broadcastStarted(withSetupInfo setupInfo:[String:NSObject]?) {
         configuration=ReaderConfiguration(setupInfo);detector.reset();processor.reset();budget=RecognitionBudget(economy:true);paused=false;failures=0
+        lastDiagnostic=ProcessInfo.processInfo.systemUptime
+        checkedFrames=0
+        ocrRuns=0
+        processingTime=0
         let rate=Float(configuration.rate)
         DispatchQueue.main.async { [weak self] in self?.startSpeaker(rate:rate) }
         NSLog("GravityReader started; images and recognized text are not stored or uploaded")
@@ -42,11 +49,16 @@ final class SampleHandler:RPBroadcastSampleHandler {
                     freshCount=comments.count
                     if !comments.isEmpty {DispatchQueue.main.async { [weak self] in self?.speaker.enqueue(comments,time:result.capturedAt) }}
                 }
-                // Periodic zero counts distinguish missed shapes from failed OCR.
-                // No screenshot, username, or recognized text is logged.
+                checkedFrames += 1
+                ocrRuns += result.recognitions
+                processingTime += ProcessInfo.processInfo.systemUptime-now
                 if now-lastDiagnostic>=10 {
+                    NSLog("GravityReader frames=%d ocrRuns=%d workMs=%.0f candidates=%d rows=%d accepted=%d fresh=%d thermal=%d",
+                        checkedFrames,ocrRuns,processingTime*1000,result.candidates,result.textRows,result.bubbles,freshCount,thermal)
                     lastDiagnostic=now
-                    NSLog("GravityReader bubbles=%d OCR=%d rows=%d fresh=%d latencyMs=%.0f",result.bubbles,result.recognitions,result.textRows,freshCount,(ProcessInfo.processInfo.systemUptime-now)*1000)
+                    checkedFrames=0
+                    ocrRuns=0
+                    processingTime=0
                 }
             } catch {
                 failures += 1

@@ -13,7 +13,7 @@ import ReplayKit
 final class ReaderViewController:UIViewController {
     private let photograph=UIImageView()
     private let shade=CAGradientLayer()
-    private let pink=UIColor(red:0.88,green:0.08,blue:0.42,alpha:1)
+    private let pink=UIColor(red:0.69,green:0.04,blue:0.31,alpha:1)
     private let ink=UIColor(red:0.19,green:0.06,blue:0.18,alpha:1)
     private var observers:[NSObjectProtocol]=[]
     override var preferredStatusBarStyle:UIStatusBarStyle {.lightContent}
@@ -28,53 +28,72 @@ final class ReaderViewController:UIViewController {
         shade.colors=[UIColor.black.withAlphaComponent(0.08).cgColor,UIColor(red:0.12,green:0.015,blue:0.08,alpha:0.35).cgColor,UIColor.black.withAlphaComponent(0.8).cgColor]
         shade.locations=[0,0.35,1];photograph.layer.addSublayer(shade)
         let scroll=UIScrollView();scroll.translatesAutoresizingMaskIntoConstraints=false
-        scroll.alwaysBounceVertical=true;scroll.showsVerticalScrollIndicator=false;view.addSubview(scroll)
+        scroll.alwaysBounceVertical=true;view.addSubview(scroll)
         let content=UIStackView();content.axis = .vertical;content.spacing=18;content.translatesAutoresizingMaskIntoConstraints=false;scroll.addSubview(content)
         NSLayoutConstraint.activate([scroll.leadingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:view.safeAreaLayoutGuide.trailingAnchor),scroll.topAnchor.constraint(equalTo:view.safeAreaLayoutGuide.topAnchor),scroll.bottomAnchor.constraint(equalTo:view.bottomAnchor),content.leadingAnchor.constraint(equalTo:scroll.contentLayoutGuide.leadingAnchor,constant:22),content.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor,constant:-22),content.topAnchor.constraint(equalTo:scroll.contentLayoutGuide.topAnchor,constant:20),content.bottomAnchor.constraint(equalTo:scroll.contentLayoutGuide.bottomAnchor,constant:-28),content.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-44)])
 
-        let badge=label("花と、ことばと、あなたの声。",size:12,weight:.semibold,color:.white)
-        badge.layer.shadowColor=UIColor.black.cgColor;badge.layer.shadowOpacity=0.5;badge.layer.shadowRadius=5
-        let title=label("オカマ読み上げ\nスッキリアプリ",size:32,weight:.heavy,color:.white)
-        title.accessibilityTraits.insert(.header);title.layer.shadowColor=UIColor.black.cgColor;title.layer.shadowOpacity=0.55;title.layer.shadowRadius=10;title.layer.shadowOffset=CGSize(width:0,height:2)
-        let subtitle=label("ルームのコメントに、\n声の彩りを。",size:16,weight:.medium,color:UIColor.white.withAlphaComponent(0.95))
-        let hero=UIStackView(arrangedSubviews:[badge,title,subtitle]);hero.axis = .vertical;hero.spacing=12
-        hero.isLayoutMarginsRelativeArrangement=true;hero.layoutMargins=UIEdgeInsets(top:12,left:0,bottom:18,right:0)
-        content.addArrangedSubview(hero)
+        let title=label("オカマ読み上げ\nスッキリアプリ",size:30,weight:.heavy,color:.white)
+        title.accessibilityTraits.insert(.header)
+        title.layer.shadowColor=UIColor.black.cgColor
+        title.layer.shadowOpacity=0.6
+        title.layer.shadowRadius=10
+        title.layer.shadowOffset=CGSize(width:0,height:2)
+        content.addArrangedSubview(title)
 
-        let status=label("自分だけに読み上げ",size:12,weight:.bold,color:pink)
-        let heading=label("おしゃべりを、聞こう。",size:23,weight:.bold,color:ink)
-        heading.accessibilityTraits.insert(.header)
-        let description=label("吹き出し内の文字を優先して読みます。アイコンや名前の一致は不要です。",size:14,weight:.regular,color:ink.withAlphaComponent(0.78))
-        let startTitle=label("画面配信をはじめる",size:17,weight:.bold,color:.white)
-        let startHelp=label("右の配信ボタンをタップ",size:12,weight:.regular,color:UIColor.white.withAlphaComponent(0.88))
-        let startLabels=UIStackView(arrangedSubviews:[startTitle,startHelp]);startLabels.axis = .vertical;startLabels.spacing=5
-        let picker=RPSystemBroadcastPickerView(frame:CGRect(x:0,y:0,width:60,height:60))
-        picker.preferredExtension=bundledUploadIdentifier(applicationURL:Bundle.main.bundleURL);picker.showsMicrophoneButton=false
-        picker.backgroundColor = .white;picker.layer.cornerRadius=30;picker.translatesAutoresizingMaskIntoConstraints=false
-        picker.widthAnchor.constraint(equalToConstant:60).isActive=true;picker.heightAnchor.constraint(equalToConstant:60).isActive=true
-        let action=UIStackView(arrangedSubviews:[startLabels,picker]);action.axis = .horizontal;action.alignment = .center;action.spacing=10
-        action.isLayoutMarginsRelativeArrangement=true;action.layoutMargins=UIEdgeInsets(top:14,left:16,bottom:14,right:14)
-        action.backgroundColor=pink;action.layer.cornerRadius=23
-        let main=UIStackView(arrangedSubviews:[status,heading,description,action]);main.axis = .vertical;main.spacing=14
+        let startTitle=label("画面配信をはじめる",size:20,weight:.bold,color:.white)
+        startTitle.accessibilityTraits.insert(.header)
+        let startHelp=label("配信アイコンをタップ",size:14,weight:.medium,color:.white)
+        let startLabels=UIStackView(arrangedSubviews:[startTitle,startHelp])
+        startLabels.axis = .vertical
+        startLabels.spacing=6
+        let action=UIStackView(arrangedSubviews:[startLabels])
+        action.axis = .horizontal
+        action.alignment = .center
+        action.spacing=12
+        action.isLayoutMarginsRelativeArrangement=true
+        action.layoutMargins=UIEdgeInsets(top:12,left:16,bottom:12,right:12)
+        action.backgroundColor=pink
+        action.layer.cornerRadius=20
+        let instructions=label("「ブロードキャストを開始」を押すと開始の声が流れます。その後、GRAVITYのルームを開きます。",size:15,weight:.medium,color:ink)
+        if let extensionID=bundledUploadIdentifier(applicationURL:Bundle.main.bundleURL) {
+            let picker=RPSystemBroadcastPickerView(frame:CGRect(x:0,y:0,width:60,height:60))
+            picker.preferredExtension=extensionID
+            picker.showsMicrophoneButton=false
+            picker.backgroundColor = .white
+            picker.layer.cornerRadius=30
+            picker.translatesAutoresizingMaskIntoConstraints=false
+            picker.widthAnchor.constraint(equalToConstant:60).isActive=true
+            picker.heightAnchor.constraint(equalToConstant:60).isActive=true
+            action.addArrangedSubview(picker)
+        } else {
+            startHelp.text="配信機能を開けません"
+            instructions.text="配信拡張を含むアプリをインストールし、もう一度お試しください。"
+        }
+        let stop=label("停止するには、iPhoneの画面配信表示かコントロールセンターを開きます。",size:14,weight:.regular,color:ink)
+        let note=label("読み上げは自分用です。",size:14,weight:.semibold,color:ink)
+        let main=UIStackView(arrangedSubviews:[action,instructions,stop,note])
+        main.axis = .vertical
+        main.spacing=14
         content.addArrangedSubview(card(main,color:UIColor.white.withAlphaComponent(0.97)))
 
-        let diagnose=UIButton(type:.system);diagnose.setTitle("読まれないときの確認",for:.normal)
-        diagnose.setTitleColor(.white,for:.normal);diagnose.titleLabel?.font = .boldSystemFont(ofSize:16)
+        let diagnose=UIButton(type:.system)
+        var configuration=UIButton.Configuration.tinted()
+        configuration.title="読まれないときの確認"
+        configuration.titleLineBreakMode = .byWordWrapping
+        configuration.image=UIImage(systemName:"speaker.wave.2")
+        configuration.imagePadding=8
+        configuration.baseForegroundColor=pink
+        configuration.baseBackgroundColor=UIColor(red:1,green:0.94,blue:0.96,alpha:1)
+        diagnose.configuration=configuration
+        diagnose.heightAnchor.constraint(greaterThanOrEqualToConstant:48).isActive=true
+        diagnose.accessibilityHint="音声テストとスクリーンショットの読み取り結果を確認できます"
         diagnose.addTarget(self,action:#selector(openDiagnostics),for:.touchUpInside)
         content.addArrangedSubview(diagnose)
-        let steps=UIStackView();steps.axis = .vertical;steps.spacing=16
-        steps.addArrangedSubview(label("かんたん、3ステップ",size:17,weight:.bold,color:ink))
-        for (number,text) in [("01","配信先で「オカマ読み上げスッキリアプリ」を選ぶ"),("02","GRAVITYのルームを開く"),("03","新しく届いたコメントを聞く")] {
-            let index=label(number,size:13,weight:.heavy,color:pink)
-            index.widthAnchor.constraint(equalToConstant:26).isActive=true
-            let row=UIStackView(arrangedSubviews:[index,label(text,size:13,weight:.medium,color:ink.withAlphaComponent(0.85))]);row.alignment = .top;row.spacing=12;steps.addArrangedSubview(row)
-        }
-        content.addArrangedSubview(card(steps,color:UIColor(red:1,green:0.94,blue:0.96,alpha:0.95)))
-        let note=label("開始の声の後、吹き出しの文字を読みます。\n停止はiPhoneの画面配信表示から。",size:12,weight:.medium,color:UIColor.white.withAlphaComponent(0.94))
-        content.addArrangedSubview(note)
-        let privacy=label("画面・コメントの保存や送信はしません。\nイヤホン推奨。ルームへの音声送出は未対応です。\n装飾やテーマにより認識できない場合があります。",size:11,weight:.regular,color:UIColor.white.withAlphaComponent(0.80))
+        let privacy=label("画面やコメントは保存・送信しません。",size:13,weight:.medium,color:.white)
         content.addArrangedSubview(privacy)
-        content.addArrangedSubview(label("軽量・吹き出し優先 ・ v0.8",size:10,weight:.semibold,color:UIColor.white.withAlphaComponent(0.60)))
+        if let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String {
+            content.addArrangedSubview(label("バージョン \(version)",size:12,weight:.medium,color:.white))
+        }
         // No animated background. Release the decoded photograph while GRAVITY is
         // foreground; the broadcast extension never bundles or loads this asset.
         observers.append(NotificationCenter.default.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:.main) { [weak self] _ in self?.photograph.image=nil })

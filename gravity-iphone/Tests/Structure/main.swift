@@ -70,4 +70,48 @@ for color:(UInt8,UInt8,UInt8) in [(250,250,250),(55,55,55),(210,20,160)] {
 check("balanced no surface does not read names or background text",analyzer.balancedMessages(in:image(false,(25,95,120)),lines:words).isEmpty)
 check("balanced multiline body grouped",analyzer.balancedMessages(in:image(false,(250,250,250)),lines:multi).map{$0.text}==["こんばんは〜 また来ます"])
 check("balanced kana keys excluded",analyzer.balancedMessages(in:kana,lines:words+[line("あかさ",0.16,0.64)]).map{$0.text}==["こんばんは〜"])
+
+func adaptiveRoom(filled:Bool=true,secondAvatar:Bool=false,keyboard:Bool=false)->LayoutRaster {
+    let width=108,height=192
+    var bytes=[UInt8](repeating:255,count:width*height*4)
+    for y in 0..<height {
+        for x in 0..<width {
+            var color:(UInt8,UInt8,UInt8)=(15,32,48)
+            if filled && x>=17 && x<64 && y>=107 && y<121 {color=(236,234,250)}
+            if keyboard && y>=105 && y<156 && (y-105)%17<12 && x>=5 && x<101 && (x-5)%33<27 {
+                color=(234,234,234)
+            }
+            for centerY in (secondAvatar ? [80,122]:[80]) {
+                let dx=x-10,dy=y-centerY
+                if dx*dx+dy*dy<=25 {color=dx<0 ? (195,225,247):(248,145,210)}
+            }
+            let index=(y*width+x)*4
+            bytes[index]=color.0
+            bytes[index+1]=color.1
+            bytes[index+2]=color.2
+        }
+    }
+    return LayoutRaster(width:width,height:height,rgba:bytes)
+}
+let transparent=[line("表示名",0.16,0.41,0.16),line("透過の本文",0.16,0.454),line("続きの本文",0.16,0.481),line("座席表示",0.80,0.454,0.11)]
+let filledBody=line("色つきの本文",0.18,0.59)
+let mixed=adaptiveRoom()
+check("adaptive recovers transparent multiline body and keeps filled row",
+      analyzer.adaptiveMessages(in:mixed,lines:transparent+[filledBody]).map(\.text)==["透過の本文 続きの本文","色つきの本文"])
+check("isolated avatar alone does not trigger OCR",analyzer.adaptiveRegions(in:adaptiveRoom(filled:false)).isEmpty)
+let repeated=adaptiveRoom(filled:false,secondAvatar:true)
+check("two aligned avatars admit transparent rows without filled surfaces",
+      analyzer.adaptiveMessages(in:repeated,lines:transparent+[line("別の本文",0.16,0.67)]).map(\.text)==["透過の本文 続きの本文","別の本文"])
+check("an avatar beneath a detected keyboard is excluded",
+      analyzer.adaptiveRegions(in:adaptiveRoom(filled:false,secondAvatar:true,keyboard:true)).isEmpty)
+let boundaryLine=line("横にはみ出した案内",0.035,0.59,0.30)
+check("center alone cannot admit a line outside its surface",
+      analyzer.adaptiveMessages(in:mixed,lines:[boundaryLine,filledBody]).map(\.text)==["色つきの本文"])
+let overlapping=[ChatRegion(x:0.15,y:0.55,width:0.5,height:0.1,isAvatarFallback:true),ChatRegion(x:0.15,y:0.55,width:0.5,height:0.1)]
+check("overlapping regions do not duplicate one OCR observation",
+      analyzer.adaptiveMessages(in:mixed,lines:[line("一度だけ",0.16,0.57)],regions:overlapping).map(\.text)==["一度だけ"])
+check("reader overlay is suppressed when both exact labels appear",
+      analyzer.adaptiveMessages(in:mixed,lines:[line("画面配信をはじめる",0.18,0.575),line("読まれないときの確認",0.18,0.601)]).isEmpty)
+check("a single reader label remains eligible as a genuine comment",
+      analyzer.adaptiveMessages(in:mixed,lines:[line("画面配信をはじめる",0.18,0.575)]).map(\.text)==["画面配信をはじめる"])
 print("RESULT \(checks-failures)/\(checks) passed");exit(failures==0 ? 0:1)

@@ -4,6 +4,7 @@ import Foundation
 struct LayoutRaster {let width:Int;let height:Int;let rgba:[UInt8]}
 struct ChatRegion {
     let x:Double;let y:Double;let width:Double;let height:Double
+    var isAvatarFallback = false
 }
 struct ChatLayoutAnalyzer {
     private static let directions=(0..<24).map { i -> (Double,Double) in
@@ -67,6 +68,12 @@ struct ChatLayoutAnalyzer {
     }
     /// Filled surfaces at the shipped 192px thumbnail size. No avatar or username gate.
     func balancedRegions(in raster:LayoutRaster)->[ChatRegion] {
+        readingRegions(in:raster,allowAvatarFallback:false)
+    }
+    func adaptiveRegions(in raster:LayoutRaster)->[ChatRegion] {
+        readingRegions(in:raster,allowAvatarFallback:true)
+    }
+    private func readingRegions(in raster:LayoutRaster,allowAvatarFallback:Bool)->[ChatRegion] {
         let w=raster.width,h=raster.height
         guard w>=32,h>=32,w<=1024,h<=1024,raster.rgba.count==w*h*4 else {return []}
         let width=Double(w),height=Double(h),patches=colorPatches(raster)
@@ -90,9 +97,138 @@ struct ChatLayoutAnalyzer {
                 Double(c.height)/height>=0.028 && Double(c.height)/height<=0.34 &&
                 Double(c.width)/Double(c.height)>=0.9 && Double(c.area)/Double(c.width*c.height)>=0.55
         }
-        return Array(surfaces.sorted{$0.y<$1.y}.suffix(10)).map {c in
+        let filled=Array(surfaces.sorted{$0.y<$1.y}.suffix(10)).map {c in
             ChatRegion(x:Double(c.x)/width,y:Double(c.y)/height,width:Double(c.width)/width,height:Double(c.height)/height)
         }
+        guard allowAvatarFallback else {return filled}
+        let fallback=avatarBodyRegions(in:raster,filled:filled,keyboardTop:keyboardTop)
+        return (filled+fallback).sorted {$0.y<$1.y}
+    }
+
+    private struct AvatarCandidate {
+        let x:Int
+        let y:Int
+        let radius:Int
+        let edges:Int
+    }
+
+    /// A bounded recovery path for transparent chat rows. Use repeated avatar/list
+    /// alignment and texture at thumbnail resolution before allocating OCR space.
+    private func avatarBodyRegions(in raster:LayoutRaster,filled:[ChatRegion],keyboardTop:Int)->[ChatRegion] {
+        let w=raster.width,h=raster.height
+        let bottom=min(Int(Double(h)*0.89),keyboardTop)
+        let width=Double(w),height=Double(h)
+        let pixels=raster.rgba
+        func contrast(_ p:Int,_ q:Int)->Int {
+            abs(Int(pixels[p])-Int(pixels[q])) + abs(Int(pixels[p+1])-Int(pixels[q+1])) + abs(Int(pixels[p+2])-Int(pixels[q+2]))
+        }
+        var matches:[AvatarCandidate]=[]
+        let minRadius=max(3,Int(width*0.032))
+        let maxRadius=max(minRadius,Int(width*0.06))
+        for radius in stride(from:minRadius,through:maxRadius,by:max(1,Int(width/110))) {
+            let outer=Int((Double(radius)*1.4).rounded())
+            let left=max(outer,Int(width*0.035)),right=min(w-outer-1,Int(width*0.19))
+            let top=max(outer,Int(height*0.28)),last=min(h-outer-1,bottom-radius*2)
+            guard left<=right,top<=last else {continue}
+            let inner=max(1,Int((Double(radius)*0.68).rounded()))
+            let directions=[(1,0),(-1,0),(0,1),(0,-1),(1,1),(-1,-1),(1,-1),(-1,1)]
+            let offsets=directions.enumerated().map {index,direction -> (Int,Int) in
+                let innerStep=index<4 ? inner:max(1,Int((Double(inner)*0.707).rounded()))
+                let outerStep=index<4 ? outer:max(1,Int((Double(outer)*0.707).rounded()))
+                let step=(direction.0+direction.1*w)*4
+                return (step*innerStep,step*outerStep)
+            }
+            let strideLength=max(2,radius/3)
+            for y in stride(from:top,through:last,by:strideLength) {
+                for x in stride(from:left,through:right,by:strideLength) {
+                    let point=(y*w+x)*4
+                    guard contrast(point+offsets[0].0,point+offsets[0].1)>=66,
+                        contrast(point+offsets[1].0,point+offsets[1].1)>=66,
+                        contrast(point+offsets[2].0,point+offsets[2].1)>=66,
+                        contrast(point+offsets[3].0,point+offsets[3].1)>=66 else {continue}
+                    var edges=4
+                    for offset in offsets.dropFirst(4) where contrast(point+offset.0,point+offset.1)>=66 {
+                        edges += 1
+                    }
+                    guard edges>=7 else {continue}
+                    let horizontalTexture=contrast(point+offsets[0].0,point+offsets[1].0)
+                    let verticalTexture=contrast(point+offsets[2].0,point+offsets[3].0)
+                    guard max(horizontalTexture,verticalTexture)>=42 else {continue}
+                    let candidate=AvatarCandidate(x:x,y:y,radius:radius,edges:edges)
+                    if let duplicate=matches.firstIndex(where:{abs($0.y-y)<=radius && abs($0.x-x)<=radius}) {
+                        if matches[duplicate].edges<edges {matches[duplicate]=candidate}
+                    } else {
+                        matches.append(candidate)
+                    }
+                }
+            }
+        }
+        let ordered=matches.sorted {$0.y<$1.y}
+        var found:[ChatRegion]=[]
+        for avatar in ordered {
+            let bodyLeft=Double(avatar.x+avatar.radius+1)/width
+            let bodyTop=Double(avatar.y+avatar.radius)/height
+            guard bodyLeft>=0.11,bodyLeft<=0.32 else {continue}
+            let aligned=filled.filter {abs($0.x-bodyLeft)<=0.075}
+            let alignedAvatar=ordered.contains {other in
+                abs(other.x-avatar.x)<=max(2,Int(width*0.018)) &&
+                abs(other.y-avatar.y)>=max(other.radius,avatar.radius)*3
+            }
+            guard !aligned.isEmpty || alignedAvatar else {continue}
+            let firstLineBottom=Double(avatar.y+avatar.radius*2)/height
+            guard !aligned.contains(where:{$0.y<=firstLineBottom && $0.y+$0.height>=bodyTop}) else {continue}
+            let nextFilled=aligned.filter {$0.y>firstLineBottom}.map(\.y).min() ?? 1
+            let nextAvatar=ordered.first {$0.y>avatar.y+avatar.radius*2 && abs($0.x-avatar.x)<=max(2,Int(width*0.018))}
+            let nextHeader=nextAvatar.map {Double($0.y-$0.radius)/height} ?? 1
+            let bodyBottom=min(Double(bottom)/height,Double(avatar.y+avatar.radius*4)/height,nextFilled,nextHeader)
+            guard bodyBottom-bodyTop>=0.018 else {continue}
+            found.append(ChatRegion(x:bodyLeft,y:bodyTop,width:0.84-bodyLeft,height:bodyBottom-bodyTop,isAvatarFallback:true))
+        }
+        return Array(found.suffix(3))
+    }
+
+    func adaptiveMessages(in raster:LayoutRaster,lines:[OCRLine],regions:[ChatRegion]?=nil)->[OCRLine] {
+        let regions=regions ?? adaptiveRegions(in:raster)
+        let sortedLines=lines.filter {line in
+            line.x.isFinite && line.y.isFinite && line.width.isFinite && line.height.isFinite &&
+            line.width>0 && line.height>0 && !normalizeComment(line.text).isEmpty
+        }.sorted {$0.y == $1.y ? $0.x<$1.x:$0.y<$1.y}
+        guard !isReaderScreen(sortedLines) else {return []}
+        var assigned=[[OCRLine]](repeating:[],count:regions.count)
+        for line in sortedLines {
+            var best:(index:Int,coverage:Double)?
+            for (index,region) in regions.enumerated() {
+                let centerX=line.x+line.width/2,centerY=line.y+line.height/2
+                guard centerX>=region.x,centerX<=region.x+region.width,
+                    centerY>=region.y,centerY<=region.y+region.height else {continue}
+                let width=min(line.x+line.width,region.x+region.width)-max(line.x,region.x)
+                let height=min(line.y+line.height,region.y+region.height)-max(line.y,region.y)
+                let coverage=width/line.width*height/line.height
+                guard coverage >= (region.isAvatarFallback ? 0.77:0.62) else {continue}
+                if region.isAvatarFallback {
+                    guard line.x <= region.x+0.065,line.y>=region.y-0.003,line.height<=0.052 else {continue}
+                    if let last=assigned[index].last {
+                        guard line.y>=last.y+last.height*0.5,
+                            line.y-last.y-last.height<=0.01 else {continue}
+                    } else {
+                        guard line.y<=region.y+0.031 else {continue}
+                    }
+                }
+                if let current=best {
+                    let preferred=regions[current.index].isAvatarFallback
+                    guard preferred && !region.isAvatarFallback ||
+                        preferred==region.isAvatarFallback && coverage>current.coverage else {continue}
+                }
+                best=(index,coverage)
+            }
+            if let best=best {assigned[best.index].append(line)}
+        }
+        return regions.indices.compactMap {index in
+            let region=regions[index]
+            let text=assigned[index].map {normalizeComment($0.text)}.joined(separator:" ")
+            guard !text.isEmpty else {return nil}
+            return OCRLine(text:text,confidence:1,x:region.x,y:region.y,width:region.width,height:region.height)
+        }.sorted {$0.y<$1.y}
     }
     func balancedMessages(in raster:LayoutRaster,lines:[OCRLine],regions:[ChatRegion]?=nil)->[OCRLine] {
         var result:[OCRLine]=[]
@@ -137,10 +273,13 @@ struct ChatLayoutAnalyzer {
         }.sorted {$0.y == $1.y ? $0.x<$1.x:$0.y<$1.y}
         // Recognize this reader's own controls only as a pair. No generic
         // announcement, entry, username or word-content blacklist is applied.
-        let labels=valid.map {normalizeComment($0.text)}
-        if labels.contains("画面配信をはじめる") && labels.contains("読まれないときの確認") {return []}
-        if labels.contains("スクリーンショットを選ぶ") && labels.contains("認識した文字を試し読み") {return []}
+        if isReaderScreen(valid) {return []}
         return Array(valid.suffix(60))
+    }
+    private func isReaderScreen(_ lines:[OCRLine])->Bool {
+        let labels=lines.map {normalizeComment($0.text)}
+        return (labels.contains("画面配信をはじめる") && labels.contains("読まれないときの確認")) ||
+            (labels.contains("スクリーンショットを選ぶ") && labels.contains("認識した文字を試し読み"))
     }
     /// Legacy text/image association; not used by the shipped lightweight path.
     func structuralMessages(in raster:LayoutRaster,lines:[OCRLine])->[OCRLine] {

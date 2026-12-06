@@ -5,22 +5,40 @@ import ImageIO
 import Foundation
 var failures=0
 func check(_ name:String,_ condition:Bool) {print("\(condition ? "PASS":"FAIL") \(name)");if !condition {failures += 1;print("::error::"+name)}}
-func room(width:Int,height:Int,withAvatar:Bool=true,withName:Bool=true,comment:String="こんばんは",keyboard:Bool=false,three:Bool=false,tint:CGFloat=0.98,bubbleColor:CGColor?=nil,whiteText:Bool=false)->CIImage {
+func room(width:Int,height:Int,withAvatar:Bool=true,withName:Bool=true,comment:String="こんばんは",keyboard:Bool=false,three:Bool=false,tint:CGFloat=0.98,bubbleColor:CGColor?=nil,whiteText:Bool=false,transparentTrial:Bool=false)->CIImage {
     let color=CGColorSpaceCreateDeviceRGB()
     let cg=CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:width*4,space:color,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
     let w=CGFloat(width),h=CGFloat(height)
     func rect(_ x:CGFloat,_ y:CGFloat,_ rw:CGFloat,_ rh:CGFloat,_ color:CGColor) {cg.setFillColor(color);cg.fill(CGRect(x:x*w,y:(1-y-rh)*h,width:rw*w,height:rh*h))}
-    func text(_ text:String,_ x:CGFloat,_ y:CGFloat) {
+    func text(_ text:String,_ x:CGFloat,_ y:CGFloat,white:Bool=false) {
         let font=CTFontCreateWithName("HiraginoSans-W3" as CFString,w*0.041,nil)
-        let attrs:[NSAttributedString.Key:Any]=[NSAttributedString.Key(kCTFontAttributeName as String):font,NSAttributedString.Key(kCTForegroundColorAttributeName as String):CGColor(gray:tint<0.5 || whiteText ? 1:0,alpha:1)]
+        let attrs:[NSAttributedString.Key:Any]=[NSAttributedString.Key(kCTFontAttributeName as String):font,NSAttributedString.Key(kCTForegroundColorAttributeName as String):CGColor(gray:tint<0.5 || whiteText || white ? 1:0,alpha:1)]
         let line=CTLineCreateWithAttributedString(NSAttributedString(string:text,attributes:attrs))
         cg.textPosition=CGPoint(x:x*w,y:(1-y)*h);CTLineDraw(line,cg)
     }
     rect(0,0,1,1,CGColor(red:0.10,green:0.38,blue:0.48,alpha:1))
-    if withName {text("テスト太郎",0.16,0.395)}
-    rect(0.16,0.42,0.55,comment.contains("\n") ? 0.14:0.075,bubbleColor ?? CGColor(gray:tint,alpha:1))
-    for (index,line) in comment.components(separatedBy:"\n").enumerated() {text(line,0.185,0.468+CGFloat(index)*0.035)}
-    if withAvatar {cg.setFillColor(CGColor(red:0.86,green:0.67,blue:0.78,alpha:1));cg.fillEllipse(in:CGRect(x:0.047*w,y:(1-0.395)*h-0.043*w,width:0.086*w,height:0.086*w))}
+    if withName {text("テスト太郎",0.16,transparentTrial ? 0.427:0.395,white:transparentTrial)}
+    if !transparentTrial {
+        rect(0.16,0.42,0.55,comment.contains("\n") ? 0.14:0.075,bubbleColor ?? CGColor(gray:tint,alpha:1))
+    }
+    for (index,line) in comment.components(separatedBy:"\n").enumerated() {
+        text(line,0.185,0.468+CGFloat(index)*0.035,white:transparentTrial)
+    }
+    if withAvatar {
+        let centerY:CGFloat=transparentTrial ? 0.42:0.395
+        let avatar=CGRect(x:0.047*w,y:(1-centerY)*h-0.043*w,width:0.086*w,height:0.086*w)
+        cg.setFillColor(CGColor(red:0.86,green:0.67,blue:0.78,alpha:1))
+        cg.fillEllipse(in:avatar)
+        if transparentTrial {
+            cg.saveGState()
+            cg.addEllipse(in:avatar)
+            cg.clip()
+            rect(0.047,0.38,0.043,0.08,CGColor(red:0.78,green:0.88,blue:0.97,alpha:1))
+            rect(0.09,0.38,0.043,0.08,CGColor(red:0.99,green:0.54,blue:0.82,alpha:1))
+            cg.restoreGState()
+        }
+    }
+    if transparentTrial {text("操作説明",0.64,0.468,white:true)}
     rect(0.025,0.28,0.60,0.075,CGColor(gray:0.98,alpha:1));text("公式アナウンス",0.045,0.33)
     rect(0.025,0.90,0.45,0.055,CGColor(gray:0.98,alpha:1));text("メッセージを送信",0.045,0.94)
     if keyboard {
@@ -114,7 +132,7 @@ for color in [CGColor(red:0.8,green:0.05,blue:0.6,alpha:1),CGColor(red:0.02,gree
  let result=try ChatFrameProcessor(lightweight:false).process(room(width:1170,height:2532,withAvatar:false,withName:false,bubbleColor:color,whiteText:true),orientation:.up)
  check("broad native color independent without avatar",(result.messages ?? []).map{$0.text}.joined().contains("こんばんは"))
 }
-// Shipped lightweight balanced path. Earlier modes remain regression references.
+// The adaptive reader preserves the filled-surface behavior.
 for (w,h) in [(750,1334),(1170,2532),(1290,2796)] {
  let processor=ChatFrameProcessor()
  let input=room(width:w,height:h,withAvatar:false,withName:false,comment:"こんばんは\nまた来ます")
@@ -135,9 +153,33 @@ for color in [CGColor(gray:0.22,alpha:1),CGColor(red:0.8,green:0.05,blue:0.6,alp
  let result=try ChatFrameProcessor().process(room(width:1170,height:2532,withAvatar:false,withName:false,bubbleColor:color,whiteText:true),orientation:.up)
  check("balanced supports contrasting dark or colored bubble",result.messages?.first?.text.replacingOccurrences(of:" ",with:"")=="こんばんは")
 }
+
+func bodies(_ frame:ChatFrameResult)->[String] {
+    (frame.messages ?? []).map{normalizeComment($0.text).replacingOccurrences(of:" ",with:"")}
+}
+let fallbackInput=room(width:750,height:1334,three:true,transparentTrial:true)
+let fallbackReference=try ChatFrameProcessor(adaptive:false).process(fallbackInput,orientation:.up)
+check("v0.8 skips same-background body",bodies(fallbackReference)==["ありがとう","よろしく"])
+let fallbackReader=ChatFrameProcessor()
+let fallbackFirst=try fallbackReader.process(fallbackInput,orientation:.up)
+check("adaptive reads supported transparent body and excludes labels",bodies(fallbackFirst)==["こんばんは","ありがとう","よろしく"])
+check("adaptive uses one OCR pass for filled and transparent bodies",fallbackFirst.recognitions==1)
+let fallbackCached=try fallbackReader.process(fallbackInput,orientation:.up)
+check("adaptive cache preserves transparent body",fallbackCached.recognitions==0 && bodies(fallbackCached)==bodies(fallbackFirst))
+let fallbackChanged=try fallbackReader.process(room(width:750,height:1334,comment:"おはようね",three:true,transparentTrial:true),orientation:.up)
+check("adaptive invalidates OCR when only transparent body changes",fallbackChanged.recognitions==1 && bodies(fallbackChanged)==["おはようね","ありがとう","よろしく"])
+let unsupported=try ChatFrameProcessor().process(room(width:750,height:1334,transparentTrial:true),orientation:.up)
+check("isolated avatar and background text cannot trigger OCR",unsupported.recognitions==0 && bodies(unsupported).isEmpty)
+let unaligned=try ChatFrameProcessor().process(room(width:750,height:1334,withAvatar:false,three:true,transparentTrial:true),orientation:.up)
+check("filled bodies do not license unaligned background text",unaligned.recognitions==1 && bodies(unaligned)==["ありがとう","よろしく"])
+
 var timings:[String:Double]=[:]
 let benchmarkImage=room(width:750,height:1334,three:true)
-for (name,processor) in [("v07_broad",ChatFrameProcessor(lightweight:false)),("v08_balanced",ChatFrameProcessor())] {
+for (name,processor) in [
+ ("v07_broad",ChatFrameProcessor(lightweight:false)),
+ ("v08_balanced",ChatFrameProcessor(adaptive:false)),
+ ("v09_adaptive",ChatFrameProcessor())
+] {
  _=try processor.process(benchmarkImage,orientation:.up)
  var samples:[Double]=[]
  for _ in 0..<5 {
@@ -148,5 +190,34 @@ for (name,processor) in [("v07_broad",ChatFrameProcessor(lightweight:false)),("v
  timings[name]=samples.sorted()[samples.count/2]
 }
 print("::notice title=READER_BENCHMARK::"+String(data:try JSONSerialization.data(withJSONObject:timings,options:[.sortedKeys]),encoding:.utf8)!)
+
+// Run both implementations on identical inputs on the same host. Time only
+// processing, after warmup and outside fixture construction and cache priming.
+let benchmarkFilled=room(width:750,height:1334,withAvatar:false,withName:false)
+let benchmarkScenarios:[(name:String,input:CIImage,prime:Bool,expectedOCR:Int)]=[
+ ("unchanged",benchmarkFilled,true,0),
+ ("avatar_only",room(width:750,height:1334,withName:false),true,0),
+ ("changed_body",room(width:750,height:1334,withAvatar:false,withName:false,comment:"ありがとう"),true,1),
+ ("keyboard",room(width:750,height:1334,withAvatar:false,withName:false,keyboard:true),false,1),
+ ("no_surface",room(width:750,height:1334,withAvatar:false,withName:false,bubbleColor:CGColor(red:0.10,green:0.38,blue:0.48,alpha:1)),false,0)
+]
+for (name,processor) in [("v08",ChatFrameProcessor(adaptive:false)),("v09",ChatFrameProcessor())] {
+ _=try processor.process(benchmarkFilled,orientation:.up)
+ for scenario in benchmarkScenarios {
+    var samples:[Double]=[]
+    var counts:[Int]=[]
+    for _ in 0..<5 {
+        processor.reset()
+        if scenario.prime {_=try processor.process(benchmarkFilled,orientation:.up)}
+        let start=ProcessInfo.processInfo.systemUptime
+        let result=try processor.process(scenario.input,orientation:.up)
+        samples.append((ProcessInfo.processInfo.systemUptime-start)*1000)
+        counts.append(result.recognitions)
+    }
+    let median=samples.sorted()[samples.count/2]
+    print("READER_SCENARIO version=\(name) case=\(scenario.name) median_ms=\(median) ocr=\(counts)")
+    check("\(name) \(scenario.name) OCR budget",counts.allSatisfy{$0 == scenario.expectedOCR})
+ }
+}
 print("Native Vision tests: \(failures==0 ? "PASS":"FAIL") — generated test images, not a GRAVITY recording")
 exit(failures==0 ? 0:1)
