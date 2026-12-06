@@ -2,6 +2,10 @@
 
 iPhoneでGRAVITYのルームコメントを自分用に読み上げます。Macからの導入は下記、Windowsからの導入は [Windows向け手順](WINDOWS.md) を参照してください。
 
+[Mac・Xcode向けソースZIP](https://github.com/nyokki519/POPI/raw/refs/heads/main/gravity-iphone/dist/Okama-Sukkiri-v0.9-source.zip) ／ [Windows向け署名前IPA](https://github.com/nyokki519/POPI/raw/refs/heads/main/gravity-iphone/dist/Okama-Sukkiri-iPhone-unsigned.ipa)
+
+[起動画面](preview-v0.9.jpg) ／ [検証記録](validation.json)
+
 ## 開始・停止
 
 1. アプリ上部の配信アイコンをタップし、「ブロードキャストを開始」を押します。
@@ -31,6 +35,8 @@ iPhoneでGRAVITYのルームコメントを自分用に読み上げます。Mac�
 ## 確認範囲
 
 実際のiPhoneでのGRAVITYの操作感、発熱、コメントの精度と音声出力は実機確認が必要です。合成画像のテストは文字認識の回帰と処理時間を比較するためのものです。実機で比較するときは、同じ端末・同じルームで読み上げを停止した状態と開始した状態を比較し、読まれなかった発言・余計に読まれた文字・操作の重さを確認してください。
+
+Apple CIの合成画面では、同じ画面を処理する時間の中央値はv0.8の5.18msからv0.9の4.41msになりました。3件の本文をキャッシュなしで認識するケースでは0.55秒から0.68秒でした。透明な本文を補う場面を含め、画面の内容によって処理時間は変わります。
 
 画面や認識文字は保存・送信しません。ログに記録するのは件数、処理時間、温度状態、音声の開始・完了状態です。読み上げ音声のルーム送出は未対応です。
 

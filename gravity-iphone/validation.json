@@ -1,7 +1,7 @@
 {
-  "version": "0.8",
-  "source_commit": "f614a456704fa2cf7f0b954dc6177c98c0ba8103",
-  "apple_ci_url": "https://github.com/nyokki519/POPI/actions/runs/39095756846",
+  "version": "0.9",
+  "source_commit": "d58ed2dc05f7934727c0570a219657cdde5af247",
+  "apple_ci_url": "https://github.com/nyokki519/POPI/actions/runs/47654841365",
   "conclusion": "success",
   "steps": [
     {
@@ -30,7 +30,7 @@
     },
     {
       "name": "Native floral home simulator smoke test",
-      "conclusion": "skipped"
+      "conclusion": "success"
     },
     {
       "name": "Build unsigned iPhone device binaries",
@@ -51,81 +51,155 @@
   ],
   "tests": {
     "comment_and_queue": 51,
-    "legacy_layout_and_budget": 33,
-    "structural_classification": 32,
-    "native_Vision_checks": 77,
+    "layout_and_budget": 33,
+    "structural_classification": 40,
     "replay_frames": 24,
-    "configuration_and_resigned_extension_discovery": "passed",
-    "legacy_compiler": "Official Swift 5.7.2 Linux: common logic executed successfully. Full Xcode14.2 iOS build not run.",
-    "fixtures": "Generated screenshots, not live GRAVITY footage."
+    "native_vision": "passed with synthetic room images",
+    "simulator": "launched the home screen and captured screenshot"
   },
-  "icon": {
-    "slots": 18,
-    "format": "RGB PNG without alpha",
-    "compiled_AppIcon_and_Assets_car": "verified in downloaded device IPA"
-  },
-  "UI_smoke": {
-    "ci_url": "https://github.com/nyokki519/POPI/actions/runs/39095262164",
-    "device": "SE3 simulator",
-    "result": "App process survived 12 seconds; re-foregrounded; screenshot visually confirmed actual floral app home.",
-    "preview": "preview-v0.8.jpg",
-    "sha256": "757d0611f864b1cbde1d1e09ea8e5a1ce459d9b58821e533d1b7e626b74970df",
-    "source_commit": "70e7abe743c1250df39474d2bb70a126fd1bf3a9",
-    "note": "UI unchanged in final image/OCR priority revision; final native OCR and device binaries validated separately."
-  },
-  "windows_IPA": {
-    "bytes": 6684767,
-    "sha256": "5c9440ade557ce0a20db4299d532556b2ab52a209c519484666ae3b41b7aa619",
-    "version": "0.8",
-    "arm64_app_and_upload": true,
-    "icon_catalog": true,
-    "signature": "unsigned; AltStore re-signing and Windows installation not tested"
-  },
-  "not_tested": [
-    "Live GRAVITY recognition, audibility and load on a real iPhone",
-    "Windows AltServer/AltStore installation and Apple signing",
-    "Real photo-picker interaction and diagnostic audio audibility",
-    "All paid decorations, all devices, future iOS releases"
-  ],
-  "limitations": [
-    "Transparent or background-colored text without a detectable filled bubble can be missed",
-    "Announcements with the same filled-bubble geometry can remain",
-    "Three-second-or-longer sampling can miss transient comments and increases latency",
-    "ReplayKit screen capture overhead remains; real device load and GRAVITY responsiveness after this revision are untested",
-    "Speech queue remains bounded at 60 entries / 90 seconds / 2000 characters each",
-    "All themes, keyboard variants, devices and future OS versions are untested"
-  ],
-  "comparison": {
-    "user_observation": "User confirmed v0.7 speech works, but scope is too broad and GRAVITY is too slow to operate",
-    "preserved_audio_route": "Same playback + mixWithOthers session and main-queue AVSpeechSynthesizer; startup speech retained",
-    "changed": "192px filled-surface selection without avatar/name gates; OCR only union of surfaces; no-surface OCR skip; bubble-only fingerprint; lower OCR pixel budget; economy sampling; optimized Debug build",
-    "default_frame_processor": "lightweight=true for live broadcast and photo diagnostics",
-    "reference_paths": "37 strict + 21 v0.7 broad native checks retained; 19 new balanced checks",
-    "failed_regressions_fixed": [
-      "Background names included",
-      "No filled surface still read text",
-      "Colored/gray avatarless body grouped incorrectly",
-      "Economy budget did not throttle scans"
+  "benchmarks": {
+    "scope": "Synthetic inputs on a single Apple CI host. Median of five samples per case. Not iPhone or live GRAVITY measurements.",
+    "three_message_uncached_median_seconds": {
+      "v07_broad": 0.9067277499999591,
+      "v08_balanced": 0.5511201666666921,
+      "v09_adaptive": 0.6847393333333684
+    },
+    "scenarios": [
+      {
+        "version": "v08",
+        "input": "unchanged",
+        "median_ms": 5.178333333333285,
+        "ocr_counts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "version": "v08",
+        "input": "avatar_only",
+        "median_ms": 4.838666666671543,
+        "ocr_counts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "version": "v08",
+        "input": "changed_body",
+        "median_ms": 274.2050833332996,
+        "ocr_counts": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "version": "v08",
+        "input": "keyboard",
+        "median_ms": 215.30629166664994,
+        "ocr_counts": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "version": "v08",
+        "input": "no_surface",
+        "median_ms": 3.5598333333268783,
+        "ocr_counts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "version": "v09",
+        "input": "unchanged",
+        "median_ms": 4.405250000047545,
+        "ocr_counts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "version": "v09",
+        "input": "avatar_only",
+        "median_ms": 5.028416666675639,
+        "ocr_counts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "version": "v09",
+        "input": "changed_body",
+        "median_ms": 250.24970833334237,
+        "ocr_counts": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "version": "v09",
+        "input": "keyboard",
+        "median_ms": 238.995333333321,
+        "ocr_counts": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "version": "v09",
+        "input": "no_surface",
+        "median_ms": 5.948708333335162,
+        "ocr_counts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
     ]
   },
-  "benchmark": {
-    "median_seconds": {
-      "v07_broad": 0.8993782916667215,
-      "v08_balanced": 0.639217583333334
-    },
-    "v07_over_v08_ratio": 1.4069986732478867,
-    "scope": "Same generated 750x1334 three-message room, five uncached samples after warmup, both optimized, same CI host; NOT real iPhone/GRAVITY performance"
+  "simulator_home": {
+    "device": "iPhone SE (3rd generation)",
+    "preview": "preview-v0.9.jpg",
+    "sha256": "e09b7ce0b1e82e486da9e30ee36d2f5f8e4e8c2b9ab1de3bc9db344334d1a793"
   },
-  "processing_limits": {
-    "thumbnail_long_edge": 192,
-    "OCR_max_pixels": 220000,
-    "OCR_max_long_edge": 1000,
-    "minimum_interval_seconds": 3,
-    "duration_multiplier": 10,
-    "maximum_interval_seconds": 30,
-    "hot_minimum_interval_seconds": 8,
-    "debug_and_release_optimization": "-O",
-    "CoreImage_priorityRequestLow": true,
-    "Vision_preferBackgroundProcessing": true
-  }
+  "windows_ipa": {
+    "version": "0.9",
+    "bytes": 6708843,
+    "sha256": "295daa06e1daff454c469dc5fca39c358fdf05ee6acbc49a9bb468d469d44d86",
+    "signature": "unsigned arm64 app and ReplayKit extension; signing and installation not tested"
+  },
+  "not_tested": [
+    "Comment recall, false reads, speech audibility, frame rate, temperature, battery and long sessions on a real iPhone running GRAVITY",
+    "Windows AltServer and AltStore re-signing and installation"
+  ]
 }

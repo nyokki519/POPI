@@ -1,3 +1,11 @@
+# GRAVITY コメント読み上げ（iPhone版）
+
+画面配信を使い、ルームのコメントを自分用に読み上げます。iOS 16以降に対応します。
+
+[最新版と導入・操作手順](gravity-iphone/README.md) ／ [Windowsでの署名と導入](gravity-iphone/WINDOWS.md)
+
+---
+
 # GRAVITY コメント読み上げ（Mac用初版）
 
 [起動ランチャー付きZIPを保存](https://github.com/nyokki519/POPI/raw/refs/heads/main/downloads/GRAVITY_Reader_Mac_Source_v0.1.zip) — 展開して「起動.command」を開きます。macOS14以降・初回はApple Command Line Toolsが必要です。
