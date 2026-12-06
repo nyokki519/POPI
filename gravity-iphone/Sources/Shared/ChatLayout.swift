@@ -127,7 +127,7 @@ struct ChatLayoutAnalyzer {
         let maxRadius=max(minRadius,Int(width*0.06))
         for radius in stride(from:minRadius,through:maxRadius,by:max(1,Int(width/110))) {
             let outer=Int((Double(radius)*1.4).rounded())
-            let left=max(outer,Int(width*0.035)),right=min(w-outer-1,Int(width*0.19))
+            let left=max(outer,Int(width*0.035)),right=min(w-outer-1,Int(width*0.13))
             let top=max(outer,Int(height*0.28)),last=min(h-outer-1,bottom-radius*2)
             guard left<=right,top<=last else {continue}
             let inner=max(1,Int((Double(radius)*0.68).rounded()))
@@ -151,8 +151,11 @@ struct ChatLayoutAnalyzer {
                         edges += 1
                     }
                     guard edges>=7 else {continue}
-                    let horizontalTexture=contrast(point+offsets[0].0,point+offsets[1].0)
-                    let verticalTexture=contrast(point+offsets[2].0,point+offsets[3].0)
+                    // Sample the interior to separate actual photo texture from
+                    // resampling at the edge of flat icons and solid controls.
+                    let inset=max(1,radius/2)*4
+                    let horizontalTexture=contrast(point+inset,point-inset)
+                    let verticalTexture=contrast(point+w*inset,point-w*inset)
                     guard max(horizontalTexture,verticalTexture)>=42 else {continue}
                     let candidate=AvatarCandidate(x:x,y:y,radius:radius,edges:edges)
                     if let duplicate=matches.firstIndex(where:{abs($0.y-y)<=radius && abs($0.x-x)<=radius}) {
@@ -176,7 +179,9 @@ struct ChatLayoutAnalyzer {
             }
             guard !aligned.isEmpty || alignedAvatar else {continue}
             let firstLineBottom=Double(avatar.y+avatar.radius*2)/height
-            guard !aligned.contains(where:{$0.y<=firstLineBottom && $0.y+$0.height>=bodyTop}) else {continue}
+            let rowTolerance=2/height
+            guard !aligned.contains(where:{$0.y<=firstLineBottom+rowTolerance &&
+                $0.y+$0.height>=bodyTop-rowTolerance}) else {continue}
             let nextFilled=aligned.filter {$0.y>firstLineBottom}.map(\.y).min() ?? 1
             let nextAvatar=ordered.first {$0.y>avatar.y+avatar.radius*2 && abs($0.x-avatar.x)<=max(2,Int(width*0.018))}
             let nextHeader=nextAvatar.map {Double($0.y-$0.radius)/height} ?? 1

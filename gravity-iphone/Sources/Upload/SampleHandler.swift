@@ -41,7 +41,8 @@ final class SampleHandler:RPBroadcastSampleHandler {
             let attached=CMGetAttachment(sampleBuffer,key:RPVideoSampleOrientationKey as CFString,attachmentModeOut:nil) as? NSNumber
             let orientation=attached.flatMap{CGImagePropertyOrientation(rawValue:$0.uint32Value)} ?? .up
             do {
-                let result=try processor.process(CIImage(cvPixelBuffer:pixels),orientation:orientation)
+                let result=try processor.process(CIImage(cvPixelBuffer:pixels),orientation:orientation,
+                    now:now,allowCacheRefresh:thermal==0)
                 failures=0
                 var freshCount=0
                 if let lines=result.messages {

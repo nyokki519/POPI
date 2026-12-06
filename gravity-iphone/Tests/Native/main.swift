@@ -38,7 +38,7 @@ func room(width:Int,height:Int,withAvatar:Bool=true,withName:Bool=true,comment:S
             cg.restoreGState()
         }
     }
-    if transparentTrial {text("操作説明",0.64,0.468,white:true)}
+    if transparentTrial {text("操作説明",0.64,0.498,white:true)}
     rect(0.025,0.28,0.60,0.075,CGColor(gray:0.98,alpha:1));text("公式アナウンス",0.045,0.33)
     rect(0.025,0.90,0.45,0.055,CGColor(gray:0.98,alpha:1));text("メッセージを送信",0.045,0.94)
     if keyboard {
@@ -158,6 +158,14 @@ func bodies(_ frame:ChatFrameResult)->[String] {
     (frame.messages ?? []).map{normalizeComment($0.text).replacingOccurrences(of:" ",with:"")}
 }
 let fallbackInput=room(width:750,height:1334,three:true,transparentTrial:true)
+let refreshingReader=ChatFrameProcessor()
+let cacheWarm=try refreshingReader.process(fallbackInput,orientation:.up,now:0)
+let cacheYoung=try refreshingReader.process(fallbackInput,orientation:.up,now:44)
+let cacheWarmDevice=try refreshingReader.process(fallbackInput,orientation:.up,now:60,allowCacheRefresh:false)
+let cacheRefreshed=try refreshingReader.process(fallbackInput,orientation:.up,now:61)
+check("static content cache refresh is bounded and deferred while warm",
+    cacheWarm.recognitions==1 && cacheYoung.recognitions==0 &&
+    cacheWarmDevice.recognitions==0 && cacheRefreshed.recognitions==1)
 let fallbackReference=try ChatFrameProcessor(adaptive:false).process(fallbackInput,orientation:.up)
 check("v0.8 skips same-background body",bodies(fallbackReference)==["ありがとう","よろしく"])
 let fallbackReader=ChatFrameProcessor()

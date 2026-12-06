@@ -26,16 +26,17 @@ final class ChatFrameProcessor {
     }
     private let context:CIContext
     private let analyzer=ChatLayoutAnalyzer()
-    private var cache:[UInt64:(messages:[OCRLine],textRows:Int)]=[:]
+    private static let refreshInterval=45.0
+    private var cache:[UInt64:(messages:[OCRLine],textRows:Int,recognizedAt:Double)]=[:]
     private var order:[UInt64]=[]
-    private var previousFrame:(raster:LayoutRaster,result:ChatFrameResult)?
+    private var previousFrame:(raster:LayoutRaster,result:ChatFrameResult,recognizedAt:Double)?
     func reset() {
         cache.removeAll()
         order.removeAll()
         previousFrame=nil
     }
-    func process(_ source:CIImage,orientation:CGImagePropertyOrientation)throws->ChatFrameResult {
-        let now=ProcessInfo.processInfo.systemUptime
+    func process(_ source:CIImage,orientation:CGImagePropertyOrientation,
+        now:Double=ProcessInfo.processInfo.systemUptime,allowCacheRefresh:Bool=true)throws->ChatFrameResult {
         let oriented=source.oriented(forExifOrientation:Int32(orientation.rawValue))
         let image=oriented.transformed(by:CGAffineTransform(translationX:-oriented.extent.minX,y:-oriented.extent.minY))
         let extent=image.extent
@@ -48,6 +49,7 @@ final class ChatFrameProcessor {
             let raster=Self.raster(thumbnail) else {return empty}
         if adaptive,let previous=previousFrame,
             previous.raster.width==raster.width,previous.raster.height==raster.height,
+            (!allowCacheRefresh || now-previous.recognizedAt<Self.refreshInterval),
             previous.raster.rgba==raster.rgba {
             return ChatFrameResult(messages:previous.result.messages,bubbles:previous.result.bubbles,
                 candidates:previous.result.candidates,recognitions:0,capturedAt:now,textRows:previous.result.textRows)
@@ -55,7 +57,7 @@ final class ChatFrameProcessor {
         // Select small-image surfaces before OCR; legacy modes keep their broad ROI.
         let regions=adaptive ? analyzer.adaptiveRegions(in:raster):(lightweight ? analyzer.balancedRegions(in:raster):[])
         if lightweight && regions.isEmpty {
-            if adaptive {previousFrame=(raster,empty)}
+            if adaptive {previousFrame=(raster,empty,.infinity)}
             return empty
         }
         let roi:ChatRegion
@@ -78,10 +80,10 @@ final class ChatFrameProcessor {
             roi=ChatRegion(x:0.015,y:0.17,width:0.88,height:0.72)
             key=fingerprint(raster,roi)
         }
-        if let cached=cache[key] {
+        if let cached=cache[key],(!adaptive || !allowCacheRefresh || now-cached.recognizedAt<Self.refreshInterval) {
             let result=ChatFrameResult(messages:cached.messages,bubbles:cached.messages.count,candidates:regions.count,
                 recognitions:0,capturedAt:now,textRows:cached.textRows)
-            if adaptive {previousFrame=(raster,result)}
+            if adaptive {previousFrame=(raster,result,cached.recognizedAt)}
             return result
         }
         let rect=CGRect(x:roi.x*extent.width,y:(1-roi.y-roi.height)*extent.height,width:roi.width*extent.width,height:roi.height*extent.height)
@@ -103,11 +105,13 @@ final class ChatFrameProcessor {
         if adaptive {messages=analyzer.adaptiveMessages(in:raster,lines:lines,regions:regions)}
         else if lightweight {messages=analyzer.balancedMessages(in:raster,lines:lines,regions:regions)}
         else {messages=broadReading ? analyzer.readingLines(in:raster,lines:lines):analyzer.structuralMessages(in:raster,lines:lines)}
-        cache[key]=(messages:messages,textRows:lines.count);order.append(key)
+        cache[key]=(messages:messages,textRows:lines.count,recognizedAt:now)
+        if let index=order.firstIndex(of:key) {order.remove(at:index)}
+        order.append(key)
         if order.count>12 {cache.removeValue(forKey:order.removeFirst())}
         let result=ChatFrameResult(messages:messages,bubbles:messages.count,candidates:regions.count,
             recognitions:1,capturedAt:now,textRows:lines.count)
-        if adaptive {previousFrame=(raster,result)}
+        if adaptive {previousFrame=(raster,result,now)}
         return result
     }
     private static func raster(_ image:CGImage)->LayoutRaster? {
